@@ -38,7 +38,7 @@ function selectionPlan(scene,context=''){
  else if(iraq&&/برلمان|مجلس النواب|parliament/i.test(spoken)){entity='iraq-parliament';query='Council of Representatives Iraq parliament Baghdad';}
  else if(iraq&&/علم|flag/i.test(spoken)){entity='iraq-flag';query='Iraq flag';}
  else if(iraq&&/دستور|قانون عراقي|constitution/i.test(spoken)){entity='iraq-law';query='Constitution of Iraq';}
- else if(iraq){entity='iraq';query='Iraq Baghdad '+query.replace(/calculator|accountant|stock market|wall street|american|usa/gi,'');}
+ else if(iraq){entity='iraq';query=query.replace(/calculator|accountant|stock market|wall street|american|usa/gi,'');}
  if(!/قرض|تمويل|حساب|فائدة|فوائد|ميزانية|بورص|financial|loan|calculator|budget/i.test(spoken))query=query.replace(/calculator|accountant|financial paperwork|stock market|wall street/gi,'').trim();
  return {version:SELECTION_VERSION,entity,query:query.slice(0,200),spoken};
 }
@@ -55,7 +55,8 @@ function evidenceMatches(plan,item){
  if(plan.entity==='iraq-parliament')return iraq&&/parliament|representatives|برلمان|النواب/i.test(text);
  if(plan.entity==='iraq-flag')return iraq&&/flag|علم/i.test(text);
  if(plan.entity==='iraq-law')return iraq&&/constitution|دستور/i.test(text);
- return iraq;
+ // A neutral close-up may illustrate Iraqi reporting without claiming the footage was filmed in Iraq.
+ return plan.entity==='iraq'||iraq;
 }
 async function prepare(slides,video,h){
  const started=Date.now(),used=new Set(),diagnostics=slides.map((_,i)=>({scene:i+1,stages:[],status:'pending'}));let cursor=0;
@@ -75,8 +76,8 @@ async function prepare(slides,video,h){
   if(existing.length)s.unusedMedia=[...(s.unusedMedia||[]),...existing];syncScene(s,[]);
   if(!h.needsMedia(s)){d.status='graphics';return;}
   if(!plan.query){d.status='missing';return;}
-  const preferred=video?'video':'photo';
-  const attempts=plan.entity?[{provider:'commons',type:preferred,orientation:'any'},...(preferred==='video'?[{provider:'commons',type:'photo',orientation:'any'}]:[]),{provider:'pexels',type:preferred,orientation:'any'}]:[{provider:'pexels',type:preferred},{provider:'pexels',type:preferred==='video'?'photo':'video'},{provider:'commons',type:'photo'}];
+  const preferred=['image','photo'].includes(s.requestedVisualType||s.visualType)?'photo':video?'video':'photo';
+  const attempts=plan.entity&&plan.entity!=='iraq'?[{provider:'commons',type:preferred,orientation:'any'},...(preferred==='video'?[{provider:'commons',type:'photo',orientation:'any'}]:[]),{provider:'pexels',type:preferred,orientation:'any'}]:[{provider:'pexels',type:preferred},{provider:'pexels',type:preferred==='video'?'photo':'video'},{provider:'commons',type:'photo'}];
   for(const attempt of attempts){h.check();
    try{
     h.status(`البحث عن مادة مطابقة للمشهد ${i+1}/${slides.length}…`);
@@ -86,9 +87,10 @@ async function prepare(slides,video,h){
     if(!h.review){d.stages.push({stage:'review',detail:'فحص المطابقة غير متاح؛ لم تُعتمد نتيجة عشوائية.'});continue;}
     const candidates=await h.review({i,s,query:plan.query,items:items.slice(0,6)});h.check();
     for(const item of candidates){
+     if(h.allowed&&!h.allowed(s,item)){d.status='missing';d.stages.push({stage:'source-evidence',detail:'المشهد يوثّق واقعة محددة؛ يلزم مصدر أصلي أو اختيار المحرر.'});s.productionMediaReview={status:'source-required',note:'مادة أصلية مطلوبة لهذه الواقعة؛ يمكنك رفعها واختيارها للمعاينة.'};return;}
      const id=identity(item),url=key(item);if(used.has(id)||used.has(url)||!items.some(x=>x.mediaUrl===item.mediaUrl)||!(item.review?.score>=.7))continue;
      used.add(id);used.add(url); // Reserve before decoding: concurrent scenes cannot choose the same shot.
-     const meta={url:item.mediaUrl,preview:item.preview||'',kind:item.type==='video'?'video':'image',credit:item.creator||'',sourceUrl:item.pageUrl||'',licenseUrl:item.licenseUrl||'',providerId:id,local:false,generated:false,editorSelected:false,selectionVersion:SELECTION_VERSION,selectionSignature:signature,editorialReview:item.review,trimStart:0,maxSeconds:6};
+     const meta={url:item.mediaUrl,preview:item.preview||'',kind:item.type==='video'?'video':'image',credit:item.creator||'',sourceUrl:item.pageUrl||'',licenseUrl:item.licenseUrl||'',providerId:id,local:false,generated:false,editorSelected:false,selectionVersion:SELECTION_VERSION,selectionSignature:signature,editorialReview:item.review,illustrative:item.review.intent==='illustrative',referenceEvidence:item.referenceEvidence,trimStart:0,maxSeconds:6};
      try{if(h.download)await h.download(meta);await h.checkItem(meta);syncScene(s,[meta]);s.productionMediaReview={status:'relevance-reviewed',note:'فُحصت المعاينة وصلتها بالمشهد؛ قرار النشر للمحرر.'};d.status='ready';return;}catch(e){used.delete(id);used.delete(url);d.stages.push({stage:'load',detail:e.message});}
     }
    }catch(e){h.check();d.stages.push({stage:'search-review',detail:e.message});}

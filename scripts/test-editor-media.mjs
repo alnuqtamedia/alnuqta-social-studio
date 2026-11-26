@@ -41,3 +41,5 @@ assert.deepEqual(order,['download','decode']);assert.equal(clipScene.mediaItems[
 console.log('PASS named subjects, no Masoud/Masrour confusion, real video first, download before decode.');
 
 assert.equal(api.selectionPlan({title:'مسرور بارزاني',voiceover:'بحث مع مسعود بارزاني أزمة أربيل'}).entity,'masrour-barzani');
+
+assert(api.evidenceMatches(api.selectionPlan({title:'تفصيل طبي',voiceover:'تقرير صحي في العراق',visualQuery:'hands checking vial label'}),{pageUrl:'https://www.pexels.com/video/vial-123/'}));

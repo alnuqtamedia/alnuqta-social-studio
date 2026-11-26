@@ -264,7 +264,8 @@ async function acceptCandidate(s,item,country){
 }
 async function mediaFor(slides,video,recoveryRound=0,recovery={}){
  if(slides.some(s=>s.editorialGeography?.version!==2))window.StudioGeography?.apply(slides,source());
- if(window.StudioEditorMedia?.enabled)return window.StudioEditorMedia.prepare(slides,video,{getMedia:getSceneMedia,checkItem:checkMediaItem,download:downloadSceneMedia,prepareLocal:prepareLocalVisual,needsMedia,check,status,search:searchMedia,context:()=>[topics[activeTikTokTopic]?.title,...slides.map(s=>[s.title,s.voiceover].join(' '))].join(' '),review:queueEditorReview,orientation:()=>$('production-orientation').value,done:r=>{state.mediaDiagnostics=r.diagnostics;state.mediaElapsedMs=r.elapsedMs||0;updateTikTokInputs();renderCanvas();productionReport();status(`وسائط جاهزة: ${r.clips+r.photos} مشاهد؛ نواقص قابلة للاستبدال: ${r.missing}. المعاينة متاحة.`,'info');}});
+ const referencePlan=slides.some(s=>window.StudioEditorialAssets?.identityRequired(s));
+ if(window.StudioEditorMedia?.enabled&&!referencePlan)return window.StudioEditorMedia.prepare(slides,video,{getMedia:getSceneMedia,checkItem:checkMediaItem,download:downloadSceneMedia,allowed:(s,item)=>!window.StudioGeography?.requiresOriginal(s)||Boolean(item.referenceEvidence&&item.review?.identityMatch)||window.StudioGeography.check(s,{...item,editorialReview:item.review,illustrative:item.review?.intent==='illustrative'}).allowed,prepareLocal:prepareLocalVisual,needsMedia,check,status,search:searchMedia,context:()=>[topics[activeTikTokTopic]?.title,...slides.map(s=>[s.title,s.voiceover].join(' '))].join(' '),review:queueEditorReview,orientation:()=>$('production-orientation').value,done:r=>{state.mediaDiagnostics=r.diagnostics;state.mediaElapsedMs=r.elapsedMs||0;updateTikTokInputs();renderCanvas();productionReport();status(`وسائط جاهزة: ${r.clips+r.photos} مشاهد؛ نواقص قابلة للاستبدال: ${r.missing}. المعاينة متاحة.`,'info');}});
  if(slides.some(s=>s.editorialGeography?.version!==2))window.StudioGeography?.apply(slides,source());
  const started=recovery.started||Date.now(),used=new Set(),pending=[],candidates=[...(recovery.candidates||[])],diagnostics=slides.map((_,i)=>recovery.diagnostics?.[i]||({scene:i+1,stages:[],status:'pending'}));state.mediaDiagnostics=diagnostics;
  for(const s of slides)for(const m of getSceneMedia(s))used.add(m.providerId||m.url);
@@ -274,7 +275,7 @@ async function mediaFor(slides,video,recoveryRound=0,recovery={}){
   try{
    prepareLocalVisual(s);if(!needsMedia(s)){d.status='intentional-graphics';return;}
    const identity=window.StudioEditorialAssets?.identityRequired(s),kinds=identity?['image']:mediaKinds(s);let existing=getSceneMedia(s);
-   const valid=existing.filter(x=>kinds.includes(x.kind)&&!(x.autoCached&&window.StudioGeography?.requiresOriginal(s))&&((x.local&&!x.autoCached)||!window.StudioGeography||window.StudioGeography.check(s,x).allowed));if(valid.length!==existing.length){s.unusedMedia=[...(s.unusedMedia||[]),...existing.filter(x=>!valid.includes(x))];s.mediaItems=valid;s.mediaUrl='';s.mediaVideoUrl='';}
+   const valid=existing.filter(x=>x.editorSelected===true||kinds.includes(x.kind)&&!(x.autoCached&&window.StudioGeography?.requiresOriginal(s))&&((x.local&&!x.autoCached)||!window.StudioGeography||window.StudioGeography.check(s,x).allowed));if(valid.length!==existing.length){s.unusedMedia=[...(s.unusedMedia||[]),...existing.filter(x=>!valid.includes(x))];s.mediaItems=valid;s.mediaUrl='';s.mediaVideoUrl='';}
    if(valid.length){
     const checks=await Promise.allSettled(valid.map(m=>checkMediaItem(m)));check();
     const loaded=valid.filter((m,j)=>checks[j].status==='fulfilled');

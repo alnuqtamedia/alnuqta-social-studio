@@ -27,3 +27,7 @@ The deployed studio generated three real stock-video scenes, all downloaded as l
 This run also exposed an encoder-drain bug: only the audio track was stopped while the video track continued during the 1.2-second drain. Both capture tracks now stop at the same boundary. WebM captures or recorder timing drift are automatically passed through the existing local MP4 finalizer after capture cleanup, preserving the fresh complete narration/music/effects mix and target checks. No playback-rate adjustment or audio truncation is added.
 
 Browser CI additionally exposed that the editor-media early return bypassed scene-geography initialization; that initialization now runs before either media path. The original local regression suite and static bundle inspection passed after these changes. The live test is a production-technology demo, not a publishable news bulletin.
+
+## Compatibility follow-up
+
+Neutral detail footage for Iraqi reports is now submitted to relevance review instead of being rejected solely because the stock URL lacks the word Iraq. Named people, flags, parliaments, original documents and specific events retain their separate identity/source checks. Photo scenes prefer photos. The original exact-document/reference/reframing path is retained for source-bound reports, with explicit editor choices authoritative in either path. Browser library tests now select uploaded files explicitly; silently reusing an old library is intentionally not restored. Editable preview gaps remain distinct from confirmed event evidence.
