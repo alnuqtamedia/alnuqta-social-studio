@@ -40,6 +40,7 @@ export function authorizeStudioOrigin(req: Request): StudioSecurity | Response {
       "Access-Control-Allow-Headers":
         "authorization, x-client-info, apikey, content-type",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Expose-Headers": "Retry-After",
       "Content-Type": "application/json; charset=utf-8",
       "Vary": "Origin",
     },
