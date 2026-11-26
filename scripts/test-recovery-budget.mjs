@@ -1,0 +1,14 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const src=fs.readFileSync('public/studio-production.js','utf8');
+const batches=[],ctx=vm.createContext({window:{},setTimeout,clearTimeout,console,reviewCandidates:async rows=>{batches.push(rows);return new Map(rows.map(r=>[r.i,[{ok:true}]]));}});
+vm.runInContext(src.slice(src.indexOf('const editorReviewQueue'),src.indexOf('async function downloadSceneMedia')),ctx);
+const results=await Promise.all(Array.from({length:9},(_,i)=>ctx.queueEditorReview({i,s:{duration:13},items:[]})));
+assert.equal(batches.length,3);assert(results.every(r=>r[0].ok));assert(batches.every(r=>r.length<=3&&r.every(x=>x.limit===1)));
+let reviews=0;ctx.check=()=>{};ctx.reviewCandidateBatch=async rows=>{reviews++;const m=new Map(rows.map(r=>[r.i,[{review:{score:.9}}]]));m.retryQueries=new Map();return m;};
+vm.runInContext(src.slice(src.indexOf('async function reviewCandidates'),src.indexOf('async function reviewCandidateBatch')),ctx);
+await ctx.reviewCandidates([{i:1,s:{duration:13},limit:1,items:[1,2,3,4,5,6]}]);assert.equal(reviews,1);
+const state={urls:new Set()};const download=vm.createContext({state,AbortController,Blob,URL,setTimeout,clearTimeout,check(){},fetch:async()=>new Response(new Blob(['decoded-video'],{type:'video/webm'}))});
+vm.runInContext(src.slice(src.indexOf('async function downloadSceneMedia'),src.indexOf('async function reviewCandidates')),download);
+const item={url:'https://example.org/clip.webm',kind:'video'};await download.downloadSceneMedia(item);assert(item.url.startsWith('blob:'));assert.equal(item.autoCached,true);assert.equal(item.downloaded,true);assert.equal(await (await fetch(item.url)).text(),'decoded-video');URL.revokeObjectURL(item.url);
+download.fetch=async()=>new Response('',{headers:{'Content-Length':String(51*1024*1024)}});await assert.rejects(download.downloadSceneMedia({url:'https://example.org/large.mp4',kind:'video'}),/50MB/);
+console.log('PASS recovery budget: nine scenes use three review groups; one accepted shot stops further review; bytes downloaded and bounded before decode.');

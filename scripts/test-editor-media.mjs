@@ -31,3 +31,13 @@ assert.equal(ctx.StudioProduction.visualReadinessError([scene,gap]),'');assert.e
 gap.mediaItems=[{kind:'video',url:'https://example.org/broken.mp4'}];
 const assets=[];await ctx.StudioProduction.drawAssets([scene,gap],assets);assert.equal(assets[0].length,1);assert.equal(assets[1].length,0);assert.equal(gap.mediaItems[0].loadStatus,'failed');
 console.log('PASS editor media: manual choices preserved; photo/video fallback; outages become preview gaps; atomic replacement; speech retained; actual loader continues.');
+
+for(const [name,entity] of [['مسعود بارزاني','masoud-barzani'],['مسرور بارزاني','masrour-barzani'],['نيجيرفان بارزاني','nechirvan-barzani'],['قوات البيشمركة','peshmerga'],['أربيل','erbil']])assert.equal(api.selectionPlan({title:name},'العراق').entity,entity);
+assert(api.evidenceMatches(api.selectionPlan({title:'أربيل'},'العراق'),{sourceTitle:'File:Erbil Citadel',description:'Kurdistan city'}));
+assert(!api.evidenceMatches(api.selectionPlan({title:'مسعود بارزاني'},'العراق'),{sourceTitle:'Masrour Barzani'}));
+const order=[],clipScene={title:'أربيل',visualType:'broll',mediaItems:[]};
+await api.prepare([clipScene],true,{...hooks(async q=>({items:q.type==='video'?[{id:'commons-2',provider:'Commons',type:'video',sourceTitle:'Erbil city',mediaUrl:'https://example.org/erbil.webm',preview:'https://example.org/poster.jpg'}]:[]})),download:async m=>{order.push('download');m.url='blob:downloaded';m.local=true;m.autoCached=true;},checkItem:async()=>order.push('decode')});
+assert.deepEqual(order,['download','decode']);assert.equal(clipScene.mediaItems[0].kind,'video');
+console.log('PASS named subjects, no Masoud/Masrour confusion, real video first, download before decode.');
+
+assert.equal(api.selectionPlan({title:'مسرور بارزاني',voiceover:'بحث مع مسعود بارزاني أزمة أربيل'}).entity,'masrour-barzani');

@@ -16,3 +16,9 @@ let calls=0;const result=await searchCommons('Baghdad work',async(url,options)=>
 assert.equal(calls,1);assert.equal(result.length,1);
 await assert.rejects(searchCommons('x',async()=>new Response('',{status:503})),/503/);
 console.log('Commons: fixed upstream, public-domain subset, safe metadata/URLs, small review preview, failure propagation.');
+
+const video={pageid:12,title:'File:Peshmerga training.webm',imageinfo:[{mime:'video/webm',url:'https://upload.wikimedia.org/wikipedia/commons/a/ab/Peshmerga.webm',thumburl:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Peshmerga.webm/250px--Peshmerga.webm.jpg',extmetadata:{LicenseShortName:{value:'Public domain'},Artist:{value:'US Army'},ImageDescription:{value:'Peshmerga training near Erbil, Iraq'}}}]};
+const v=commonsItems({query:{pages:{12:video}}})[0];assert.equal(v.type,'video');assert.equal(v.sourceTitle,video.title);assert(v.description.includes('Erbil'));assert(ctx.StudioProductionCore.safeMedia(v));
+validateReviews([{scene:1,text:'Peshmerga',query:'Peshmerga',candidates:[{id:'commons-12:video',preview:v.preview}]}]);
+await searchCommons('Peshmerga',async url=>{assert.equal(new URL(url).searchParams.get('gsrsearch'),'Peshmerga filetype:video');return new Response(JSON.stringify({query:{pages:{12:video}}}));},{type:'video'});
+console.log('PASS Commons motion footage, named-source metadata and thumbnail validation.');

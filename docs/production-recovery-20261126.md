@@ -1,0 +1,21 @@
+# Production recovery — 26 November 2026
+
+## Confirmed causes
+
+Live logs showed repeated 429 responses from the media-search and planner functions during one production attempt. The studio editor-media path reviewed each scene separately, sometimes continuing multiple review rounds after a sufficient shot was accepted. It bypassed the older automatic download/cache path and used a six-second remote decoding deadline. Iraq-specific selection started with stills even for video requests. Commons search omitted source descriptions needed by the local evidence filter, and supported stills only.
+
+## Changes
+
+- Coalesce editor reviews into three-scene groups and stop after one accepted shot per editor scene. Keep stricter original-identity checks for named politicians, with scene headings taking priority over secondary mentions.
+- Cache/coalesce identical searches for ten minutes in the current production session. Respect HTTP 429 and Retry-After across subsequent scenes; no immediate retry storm. Existing origin checks, JWT verification and hourly limits remain intact.
+- Prefer matching real video before the still fallback for named subjects; allow unrestricted orientation for scarce editorial footage. Add public-domain/CC0 Commons video search, poster validation and source titles/descriptions. No invented event evidence or paid provider is introduced.
+- Download accepted media before scene attachment (bounded streaming, 50 MB per file, 25-second deadline), decode the local blob, and include its bytes in existing project checkpoints. Automatic downloads remain automatic, never become manual editor choices on a changed topic. Broken/oversize sources stay missing rather than falsely ready.
+- Allow up to twenty seconds and a bounded retry for remote decoding. Keep uploaded editor choices and completed scenes.
+- Load the original bundled newsroom logo for the production renderer, preserving custom uploaded branding.
+- Bump the browser build and changed module versions.
+
+## Validation
+
+`npm test` passed, including new regressions for nine-scene/three-group reviews, stopping redundant reviews, quota cooldown, named-subject disambiguation, Commons motion footage, and downloading before decode. The static build passed bundle inspection. Existing narration, music ducking, motion graphics, cancellation, checkpoints and editorial safeguards remain covered.
+
+Live media and complete browser production are checked separately after deployment. Fixture tests alone do not establish provider availability, speech quality, exact subtitle timing or complete event coverage. Free provider limits still apply; this change does not promise unlimited production or guarantee footage of every named current event.

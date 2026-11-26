@@ -18,15 +18,22 @@ async function assign(scene,items,{replace=true,checkItem,getMedia}={}){
 }
 async function files(scene,selected,options){const items=[];for(const file of selected){const kind=kindFor(file),url=URL.createObjectURL(file);items.push({url,preview:kind==='image'?url:'',kind,credit:file.name,local:true,generated:false,editorSelected:true});}try{return await assign(scene,items,options);}finally{for(const item of items)if(!options.getMedia(scene).some(m=>m.url===item.url))URL.revokeObjectURL(item.url);}}
 // Automatic choices are scene-bound and reviewed; editor uploads remain authoritative.
-const SELECTION_VERSION=2;
+const SELECTION_VERSION=3;
 function selectionPlan(scene,context=''){
  const spoken=[scene.title,scene.header,scene.subtitle,scene.voiceover,(scene.points||[]).join(' ')].filter(Boolean).join(' ');
  let query=String(scene.visualQuery||scene.title||scene.header||'').trim(),entity='';
  const subject=[scene.title,scene.header,scene.voiceover].filter(Boolean).join(' ');
+ const heading=[scene.title,scene.header].filter(Boolean).join(' '),identitySubject=/مسعود|مسرور|نيج[ي]?رفان|بيشمركة|أربيل|اربيل|الزيدي|barzani|peshmerga|erbil|irbil|zaidi/i.test(heading)?heading:subject;
  const modern=/بغداد|برلمان|مجلس النواب|العراق اليوم|العراق المعاصر|الدستور العراقي|سياسي|سياسيين|مواطن|baghdad|parliament|iraqi flag/i.test(subject);
  const babylon=/بابل|بابلي|حمورابي|babylon|hammurabi/i.test(subject);
  const iraq=/العراق|عراقي|بغداد|iraq/i.test(spoken+' '+context);
- if(/حمورابي|hammurabi/i.test(spoken)&&/مسل|نقش|قانون|مادة|حكم|code|stele/i.test(spoken)){entity='hammurabi';query='Code of Hammurabi stele';}
+ if(/مسعود\s*بارزاني|masoud\s+barzani/i.test(identitySubject)){entity='masoud-barzani';query='Masoud Barzani';}
+ else if(/مسرور\s*بارزاني|masrour\s+barzani/i.test(identitySubject)){entity='masrour-barzani';query='Masrour Barzani';}
+ else if(/نيج[ي]?رفان|نيچيرفان|nechirvan/i.test(identitySubject)){entity='nechirvan-barzani';query='Nechirvan Barzani';}
+ else if(/بيشمركة|peshmerga/i.test(identitySubject)){entity='peshmerga';query='Peshmerga Iraq';}
+ else if(/أربيل|اربيل|erbil|irbil/i.test(identitySubject)){entity='erbil';query='Erbil Kurdistan Iraq';}
+ else if(/علي\s*(?:فالح\s*)?الزيدي|ali.*zaidi/i.test(identitySubject)){entity='ali-zaidi';query='Ali al Zaidi Iraq';}
+ else if(/حمورابي|hammurabi/i.test(spoken)&&/مسل|نقش|قانون|مادة|حكم|code|stele/i.test(spoken)){entity='hammurabi';query='Code of Hammurabi stele';}
  else if(babylon&&!modern){entity='babylon';query=/خريط|map/i.test(spoken)?'Babylon Hammurabi map':'Babylon Iraq archaeological site';}
  else if(iraq&&/برلمان|مجلس النواب|parliament/i.test(spoken)){entity='iraq-parliament';query='Council of Representatives Iraq parliament Baghdad';}
  else if(iraq&&/علم|flag/i.test(spoken)){entity='iraq-flag';query='Iraq flag';}
@@ -41,6 +48,8 @@ function evidenceMatches(plan,item){
  let text=[item.pageUrl,item.sourceUrl,item.sourceTitle,item.description,item.referenceEvidence?.sourceTitle,item.referenceEvidence?.description].filter(Boolean).join(' ');
  try{text=decodeURIComponent(text);}catch{}
  const iraq=/iraq|iraqi|baghdad|العراق|بغداد/i.test(text);
+ const identities={'masoud-barzani':/masoud|massoud|مسعود/i,'masrour-barzani':/masrour|مسرور/i,'nechirvan-barzani':/nechirvan|نيجيرفان|نيجرفان/i,'ali-zaidi':/zaidi|zaydi|الزيدي/i,'peshmerga':/peshmerga|بيشمركة/i,'erbil':/erbil|irbil|أربيل|اربيل/i};
+ if(identities[plan.entity])return identities[plan.entity].test(text);
  if(plan.entity==='babylon')return /babylon|babylonia|بابل/i.test(text)&&!/nineveh|نينوى|ziggurat.of.ur|أور/i.test(text);
  if(plan.entity==='hammurabi')return /hammurabi|حمورابي/i.test(text);
  if(plan.entity==='iraq-parliament')return iraq&&/parliament|representatives|برلمان|النواب/i.test(text);
@@ -49,7 +58,7 @@ function evidenceMatches(plan,item){
  return iraq;
 }
 async function prepare(slides,video,h){
- const used=new Set(),diagnostics=slides.map((_,i)=>({scene:i+1,stages:[],status:'pending'}));let cursor=0;
+ const started=Date.now(),used=new Set(),diagnostics=slides.map((_,i)=>({scene:i+1,stages:[],status:'pending'}));let cursor=0;
  const key=m=>m.url||m.mediaUrl;
  const manual=m=>m.editorSelected===true||(m.local===true&&!m.autoCached&&!m.libraryId);
  for(const s of slides)for(const m of h.getMedia(s))if(manual(m)){used.add(identity(m));used.add(key(m));}
@@ -67,11 +76,11 @@ async function prepare(slides,video,h){
   if(!h.needsMedia(s)){d.status='graphics';return;}
   if(!plan.query){d.status='missing';return;}
   const preferred=video?'video':'photo';
-  const attempts=plan.entity?[{provider:'commons',type:'photo'},{provider:'pexels',type:preferred},{provider:'pexels',type:preferred==='video'?'photo':'video'}]:[{provider:'pexels',type:preferred},{provider:'pexels',type:preferred==='video'?'photo':'video'},{provider:'commons',type:'photo'}];
+  const attempts=plan.entity?[{provider:'commons',type:preferred,orientation:'any'},...(preferred==='video'?[{provider:'commons',type:'photo',orientation:'any'}]:[]),{provider:'pexels',type:preferred,orientation:'any'}]:[{provider:'pexels',type:preferred},{provider:'pexels',type:preferred==='video'?'photo':'video'},{provider:'commons',type:'photo'}];
   for(const attempt of attempts){h.check();
    try{
     h.status(`البحث عن مادة مطابقة للمشهد ${i+1}/${slides.length}…`);
-    const data=await h.search({...attempt,query:plan.query,orientation:h.orientation()});
+    const data=await h.search({...attempt,query:plan.query,orientation:attempt.orientation||h.orientation()});
     const items=(data.items||[]).filter(x=>/^https?:\/\//i.test(x.mediaUrl||'')&&!used.has(identity(x))&&!used.has(key(x))&&!(s.excludedMedia||[]).includes(String(x.id)+':'+x.type)&&evidenceMatches(plan,x));
     if(!items.length)continue;
     if(!h.review){d.stages.push({stage:'review',detail:'فحص المطابقة غير متاح؛ لم تُعتمد نتيجة عشوائية.'});continue;}
@@ -80,14 +89,14 @@ async function prepare(slides,video,h){
      const id=identity(item),url=key(item);if(used.has(id)||used.has(url)||!items.some(x=>x.mediaUrl===item.mediaUrl)||!(item.review?.score>=.7))continue;
      used.add(id);used.add(url); // Reserve before decoding: concurrent scenes cannot choose the same shot.
      const meta={url:item.mediaUrl,preview:item.preview||'',kind:item.type==='video'?'video':'image',credit:item.creator||'',sourceUrl:item.pageUrl||'',licenseUrl:item.licenseUrl||'',providerId:id,local:false,generated:false,editorSelected:false,selectionVersion:SELECTION_VERSION,selectionSignature:signature,editorialReview:item.review,trimStart:0,maxSeconds:6};
-     try{await h.checkItem(meta);syncScene(s,[meta]);s.productionMediaReview={status:'relevance-reviewed',note:'فُحصت المعاينة وصلتها بالمشهد؛ قرار النشر للمحرر.'};d.status='ready';return;}catch(e){used.delete(id);used.delete(url);d.stages.push({stage:'load',detail:e.message});}
+     try{if(h.download)await h.download(meta);await h.checkItem(meta);syncScene(s,[meta]);s.productionMediaReview={status:'relevance-reviewed',note:'فُحصت المعاينة وصلتها بالمشهد؛ قرار النشر للمحرر.'};d.status='ready';return;}catch(e){used.delete(id);used.delete(url);d.stages.push({stage:'load',detail:e.message});}
     }
    }catch(e){h.check();d.stages.push({stage:'search-review',detail:e.message});}
   }
   d.status='missing';s.productionMediaReview={status:'missing',note:'لم تُعتمد مادة مطابقة؛ المعاينة تستمر بمكان قابل للرفع والاستبدال.'};
  }
  await Promise.all(Array.from({length:Math.min(3,slides.length)},async()=>{while(cursor<slides.length)await sceneAt(cursor++);}));
- const result={clips:slides.filter(s=>h.getMedia(s).some(m=>playable(m)&&m.kind==='video')).length,photos:slides.filter(s=>h.getMedia(s).some(m=>playable(m)&&m.kind==='image')).length,missing:missing(slides,h.getMedia).length,diagnostics};h.done(result);return result;
+ const result={elapsedMs:Date.now()-started,clips:slides.filter(s=>h.getMedia(s).some(m=>playable(m)&&m.kind==='video')).length,photos:slides.filter(s=>h.getMedia(s).some(m=>playable(m)&&m.kind==='image')).length,missing:missing(slides,h.getMedia).length,diagnostics};h.done(result);return result;
 }
 
 function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e;}

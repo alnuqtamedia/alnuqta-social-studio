@@ -8,7 +8,7 @@ async function searchOne(body: any){
     if (!query) throw Error("invalid_query");
     if(query.length>200)throw Error("query_too_long");
     if(body?.provider==='commons-reference')return {items:await resolveCommonsReference(body.referenceUrl),provider:'Commons'};
-    if(body?.provider==='commons')return {items:type==='photo'?await searchCommons(query):[],provider:'Commons'};
+    if(body?.provider==='commons')return {items:await searchCommons(query,fetch,{type}),provider:'Commons'};
     const key = Deno.env.get("PEXELS_API_KEY");
     if (!key) throw Error("PEXELS_API_KEY غير مفعّل في Supabase Secrets.");
     const orientation=body?.orientation==='any'?'':body?.orientation==="landscape"?"landscape":"portrait";
