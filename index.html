@@ -1827,7 +1827,7 @@
                         element.src=url;
                         if(kind==='video')element.load();else if(element.complete&&element.naturalWidth)loaded();
                     });
-                    return {kind,element};
+                    return {kind,element,meta:item};
                 }catch(error){
                     if(kind==='video'){element.pause();element.removeAttribute('src');element.load()}else element.src='';
                     if(attempt===attempts-1||url.startsWith('blob:'))throw error;
@@ -1846,7 +1846,7 @@
             });}finally{video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
         }
 
-        const STUDIO_BUILD='20261127-reel-cover-r1';
+        const STUDIO_BUILD='20261203-multi-media-r1';
         function drawSceneFallback(slide,W,H){
             const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),u=W/360,fam='Cairo, Tajawal, Arial, sans-serif';
             const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#071220');g.addColorStop(.58,'#102a46');g.addColorStop(1,'#050a10');x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -2008,8 +2008,8 @@
                     const elapsed=Math.min(total,audioCtx?Math.max(0,audioCtx.currentTime-exportAudioClockStart):wallElapsed);
                     diag.recordingWallSeconds=wallElapsed;diag.timelineSeconds=elapsed;
                     let i=boundaries.findIndex(end=>elapsed<end);if(i<0)i=slides.length-1;const start=i?boundaries[i-1]:0,duration=durations[i],local=Math.max(0,Math.min(duration,elapsed-start)),t=Math.min(1,local/Math.max(.001,duration));
-                    const assets=sceneAssets[i]||[],grid=slides[i].mediaLayout==='grid',assetIndex=assets.length?Math.min(assets.length-1,Math.floor(t*assets.length)):0,asset=assets[assetIndex]||null,assetKey=grid?`${i}:grid`:`${i}:${assetIndex}`;
-                    if(assetKey!==lastAssetKey){activeVideos.forEach(video=>video.pause());activeVideos=(grid?assets:[asset]).filter(item=>item?.kind==='video').map(item=>item.element);for(const video of activeVideos){video.currentTime=0;video.play().catch(()=>{})}lastAssetKey=assetKey;activeTikTokSlide=i;renderCanvas();if(statusText)statusText.innerText=`إنشاء الفيديو: مشهد ${i+1} من ${slides.length} — مادة ${assetIndex+1} من ${Math.max(1,assets.length)}`}
+                    const assets=sceneAssets[i]||[],grid=slides[i].mediaLayout==='grid',cue=window.StudioProductionCore.mediaCue(assets,local,duration),assetIndex=cue?.index||0,asset=assets[assetIndex]||null,assetKey=grid?`${i}:grid`:`${i}:${assetIndex}`;
+                    if(assetKey!==lastAssetKey){activeVideos.forEach(video=>video.pause());activeVideos=(grid?assets:[asset]).filter(item=>item?.kind==='video').map(item=>item.element);for(const video of activeVideos){const item=assets.find(a=>a.element===video);video.currentTime=Math.min(Math.max(0,Number(item?.meta?.trimStart)||0),Math.max(0,video.duration-.05));video.play().catch(()=>{})}lastAssetKey=assetKey;activeTikTokSlide=i;renderCanvas();if(statusText)statusText.innerText=`إنشاء الفيديو: مشهد ${i+1} من ${slides.length} — مادة ${assetIndex+1} من ${Math.max(1,assets.length)}`}
                     ctx.fillStyle='#071220';ctx.fillRect(0,0,W,H);let zoom=1,ox=0,oy=0;const motion=slides[i].motion||'zoom-in';if(motion==='zoom-in')zoom=1+.045*t;else if(motion==='zoom-out')zoom=1.045-.045*t;else if(motion==='pan-left'){zoom=1.04;ox=-W*.035*t}else if(motion==='pan-right'){zoom=1.04;ox=W*.035*t}
                     const visual=asset?.element||sceneShots[i];if(grid&&assets.length){const cells=sceneMediaCells(assets.length,W,H);assets.forEach((item,index)=>{const cell=cells[index],source=item.element,sw=source.videoWidth||source.width,sh=source.videoHeight||source.height;if(!sw||!sh)return;const scale=Math.max(cell.width/sw,cell.height/sh)*zoom,dw=sw*scale,dh=sh*scale;ctx.save();ctx.beginPath();ctx.rect(cell.x,cell.y,cell.width,cell.height);ctx.clip();ctx.drawImage(source,cell.x+(cell.width-dw)/2,cell.y+(cell.height-dh)/2,dw,dh);ctx.restore();});}else{drawImageCover(visual,zoom,ox,oy);}if(asset){ctx.fillStyle='rgba(3,10,20,.24)';ctx.fillRect(0,0,W,H)}
                     const transition=slides[i].transition==='fade'?'crossfade':(slides[i].transition||'cut'),transitionSeconds=Math.min(.45,duration*.12),mix=i<slides.length-1&&transition!=='cut'&&local>duration-transitionSeconds?(local-duration+transitionSeconds)/transitionSeconds:0;
@@ -2439,7 +2439,7 @@ function newsDownload(){
 }
 </script>
 <script src="public/preview-config.js"></script>
-<script src="public/production-core.js?v=20261127-reel-cover-r1"></script>
+<script src="public/production-core.js?v=20261203-multi-media-r1"></script>
 <script src="public/design-pack.js?v=20261024-media-r17"></script>
 <script src="public/motion-graphics.js?v=20261112-semantic-icons-r1"></script>
 <script src="public/cinematic-effects.js?v=20261024-media-r17"></script>
@@ -2452,9 +2452,9 @@ function newsDownload(){
 <script src="public/ffmpeg-export.js?v=20261024-media-r17"></script>
 <script src="public/media-library.js?v=20261105-media-intent-r1"></script>
 <script src="public/production-checkpoints.js?v=20261105-media-intent-r1"></script>
-<script src="public/editor-media.js?v=20261127-reel-cover-r1"></script>
-<script src="public/reel-cover.js?v=20261127-reel-cover-r1"></script>
-<script src="public/studio-production.js?v=20261127-reel-cover-r1"></script>
+<script src="public/editor-media.js?v=20261203-multi-media-r1"></script>
+<script src="public/reel-cover.js?v=20261203-multi-media-r1"></script>
+<script src="public/studio-production.js?v=20261203-multi-media-r1"></script>
 <script src="public/newsroom.js?v=20261106-presenter-r2"></script>
 </body>
 </html>

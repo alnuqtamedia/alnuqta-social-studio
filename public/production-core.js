@@ -55,5 +55,16 @@ function narrationChunks(text,maxWords=110){
  if(current)out.push(current);return out;
 }
 function output(command){return /تلفزيون|يوتيوب|youtube|أفقي|افقي|16\s*:\s*9/i.test(command)?'landscape':'portrait';}
-root.StudioProductionCore={narrationChunks,words,numbers,groups,timing,alignedDurations,safePexels,safeMedia,choose,output,requestedDuration};
+// One non-repeating slot per selected asset. The audio/scene clock owns the total.
+// Short clips hold their final frame; they cannot steal time from later images.
+function mediaCue(list,local,total){
+ const count=list.length;if(!count)return null;
+ const seconds=Number.isFinite(Number(total))&&Number(total)>0?Number(total):1;
+ const weights=list.map(a=>{const n=Number((a.meta||a).displayWeight);return Number.isFinite(n)&&n>0?n:1;}),sum=weights.reduce((a,b)=>a+b,0);
+ const t=Math.max(0,Math.min(seconds,Number(local)||0));let start=0;
+ for(let index=0;index<count;index++){const duration=index===count-1?seconds-start:seconds*weights[index]/sum;
+  if(t<start+duration||index===count-1)return {index,start,duration,offset:Math.max(0,Math.min(duration,t-start))};start+=duration;
+ }
+}
+root.StudioProductionCore={mediaCue,narrationChunks,words,numbers,groups,timing,alignedDurations,safePexels,safeMedia,choose,output,requestedDuration};
 })(typeof window==='undefined'?globalThis:window);

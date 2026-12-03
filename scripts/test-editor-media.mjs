@@ -43,3 +43,6 @@ console.log('PASS named subjects, no Masoud/Masrour confusion, real video first,
 assert.equal(api.selectionPlan({title:'مسرور بارزاني',voiceover:'بحث مع مسعود بارزاني أزمة أربيل'}).entity,'masrour-barzani');
 
 assert(api.evidenceMatches(api.selectionPlan({title:'تفصيل طبي',voiceover:'تقرير صحي في العراق',visualQuery:'hands checking vial label'}),{pageUrl:'https://www.pexels.com/video/vial-123/'}));
+
+const seven={voiceover:'speech',mediaItems:Array.from({length:7},(_,i)=>({kind:'image',url:'blob:shot-'+i,editorSelected:true}))};
+const sevenAssets=[];await ctx.StudioProduction.drawAssets([seven],sevenAssets);assert.equal(sevenAssets[0].length,7,'Every selected asset must load, not only the first four');
