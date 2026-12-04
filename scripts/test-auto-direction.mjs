@@ -41,9 +41,9 @@ assert(requests[0].response_format.schema.properties.slides.items.properties.cin
 assert(requests[0].response_format.schema.properties.slides.items.required.includes('cinema'));
 assert.equal(requests[0].store,false);
 providerSlide={...slide,cinema:undefined};
-assert.equal((await handle(req)).status,422,'missing direction must not silently produce a plain video');
+const neutralResult=await handle(req);assert.equal(neutralResult.status,200);const neutral=await neutralResult.json();assert.equal(neutral.slides[0].cinema.motion,'static');assert(neutral.warnings.length);
 providerSlide={...slide,cinema:{...cinema,intensity:4}};
-assert.equal((await handle(req)).status,422,'invalid direction must preserve previous work');
+const invalidDirectionResult=await handle(req);assert.equal(invalidDirectionResult.status,200);assert((await invalidDirectionResult.json()).warnings.length);
 providerSlide=slide;
 const renderCtx=vm.createContext({});
 vm.runInContext(fs.readFileSync('public/cinematic-effects.js','utf8'),renderCtx);
