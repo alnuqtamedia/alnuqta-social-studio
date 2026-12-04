@@ -1,3 +1,4 @@
+import {normalizePlannerFields,plannerFieldErrors} from '../supabase/functions/_shared/planner-fields.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -21,7 +22,7 @@ assert(!clean({title:'مشروع قديم'}).cinema);
 // Run the real planner handler with mocked provider/security, including its response schema.
 let handle,requests=[],providerSlide=slide;
 const ctx=vm.createContext({Response,AbortSignal,console,JSON,Object,Number,String,Array,Error,
- directionPrompt,cinemaSchema,quoteSchema,sanitizeDirection,parseStructuredOutput,
+ directionPrompt,cinemaSchema,quoteSchema,sanitizeDirection,parseStructuredOutput,normalizePlannerFields,plannerFieldErrors,
  authorizeStudioOrigin:()=>({cors:{'Content-Type':'application/json'}}),
  enforceStudioRateLimit:async()=>null,extractText:d=>d.output_text,
  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?'test-key':undefined},serve:fn=>{handle=fn}},
@@ -78,3 +79,18 @@ recovery=await scenario([envelope({error:{message:'denied'}},403)]);assert.equal
 recovery=await scenario([envelope(output('{'))],{method:'POST',text:async()=>JSON.stringify({action:'fit-narration',command:'اختصر',currentContent:{slides:[slide]},wordBudget:50})});assert.equal(recovery.status,502);assert.equal(recovery.requests.length,1);
 ctx.sanitizeDirection=()=>{throw Error('validation failure');};recovery=await scenario([envelope(output(valid))]);assert.equal(recovery.body.code,'plan_validation_failed');assert.equal(recovery.requests.length,1);
 console.log('Structured recovery: wrappers, thought exclusion, truncation, one same-model retry, bounded schema fallback, quota/error separation, no repair of missing facts, and validation diagnostics passed.');
+
+// Five-minute editorial scenes must become valid visual scenes without lost words.
+const long=structuredClone(valid);long.slides=Array.from({length:6},(_,i)=>({...slide,duration:'50',voiceover:Array.from({length:100},(_,j)=>`word${i}_${j}`).join(' ')}));
+const originalNarration=long.slides.map(s=>s.voiceover).join(' ');
+normalizePlannerFields(long);
+assert.equal(long.slides.length,12);
+assert.equal(long.slides.reduce((n,s)=>n+s.duration,0),300);
+assert.equal(long.slides.map(s=>s.voiceover).join(' '),originalNarration);
+assert.equal(plannerFieldErrors(long,requests[0].response_format.schema).length,0);
+ctx.sanitizeDirection=sanitizeDirection;
+providerSlide={...slide,duration:50,voiceover:new Array(100).fill('خبر').join(' ')};
+let longResult=await scenario([envelope(output({...valid,slides:[providerSlide]}))]);assert.equal(longResult.status,200);assert.equal(longResult.body.slides.length,2);
+providerSlide={...slide,duration:'nonsense'};let invalidFields=await scenario([envelope(output({...valid,slides:[providerSlide]}))]);assert.equal(invalidFields.status,422);assert(invalidFields.body.fields.includes('slides[0].duration'));
+const overflow={...valid,slides:Array.from({length:20},()=>({...slide,duration:60,voiceover:'كلمة ثانية'}))};normalizePlannerFields(overflow);assert(plannerFieldErrors(overflow,requests[0].response_format.schema).includes('slides.count'));
+console.log('PASS long planner: 300 seconds, complete narration, bounded scenes, precise invalid field diagnostics.');
