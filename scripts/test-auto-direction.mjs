@@ -72,7 +72,7 @@ let recovery=await scenario([envelope(output('{"slides":[')),envelope(output(val
 assert.equal(recovery.status,200);assert.equal(recovery.requests.length,2);assert.equal(recovery.requests[0].model,recovery.requests[1].model);assert(recovery.requests[1].input.includes(material));assert(recovery.requests.every(r=>r.store===false));
 recovery=await scenario([envelope({...output(valid),status:'incomplete'}),envelope(output(valid))]);assert.equal(recovery.status,200);assert.equal(recovery.requests.length,2);
 recovery=await scenario([envelope(output('{')),envelope(output('{'))]);assert.equal(recovery.status,502);assert.equal(recovery.body.code,'invalid_json');assert.equal(recovery.body.recoveryAttempted,true);assert.equal(recovery.requests.length,2);assert(!recovery.body.details);
-recovery=await scenario([envelope(output({...valid,slides:[]}))]);assert.equal(recovery.status,422);assert.equal(recovery.requests.length,1);
+recovery=await scenario([envelope(output({...valid,slides:[]})),envelope(output({...valid,slides:[]}))]);assert.equal(recovery.status,422);assert.equal(recovery.requests.length,2);
 recovery=await scenario([envelope({error:{message:'invalid schema'}},400),envelope(output('{')),envelope(output(valid))]);assert.equal(recovery.status,200);assert.equal(recovery.requests.length,3);assert(recovery.requests[0].response_format);assert(!recovery.requests[1].response_format);assert(!recovery.requests[2].response_format);assert(recovery.requests[2].input.includes('"cinema"'));
 recovery=await scenario([envelope({error:{message:'quota'}},429),envelope(output(valid))]);assert.equal(recovery.status,200);assert.equal(recovery.requests.length,2);assert.notEqual(recovery.requests[0].model,recovery.requests[1].model);
 recovery=await scenario([envelope({error:{message:'denied'}},403)]);assert.equal(recovery.status,502);assert.equal(recovery.requests.length,1);
@@ -91,6 +91,8 @@ assert.equal(plannerFieldErrors(long,requests[0].response_format.schema).length,
 ctx.sanitizeDirection=sanitizeDirection;
 providerSlide={...slide,duration:50,voiceover:new Array(100).fill('خبر').join(' ')};
 let longResult=await scenario([envelope(output({...valid,slides:[providerSlide]}))]);assert.equal(longResult.status,200);assert.equal(longResult.body.slides.length,2);
-providerSlide={...slide,duration:'nonsense'};let invalidFields=await scenario([envelope(output({...valid,slides:[providerSlide]}))]);assert.equal(invalidFields.status,422);assert(invalidFields.body.fields.includes('slides[0].duration'));
+providerSlide={...slide,duration:'nonsense'};let invalidFields=await scenario([envelope(output({...valid,slides:[providerSlide]})),envelope(output({...valid,slides:[providerSlide]}))]);assert.equal(invalidFields.status,422);assert(invalidFields.body.fields.includes('slides[0].duration'));
 const overflow={...valid,slides:Array.from({length:20},()=>({...slide,duration:60,voiceover:'كلمة ثانية'}))};normalizePlannerFields(overflow);assert(plannerFieldErrors(overflow,requests[0].response_format.schema).includes('slides.count'));
 console.log('PASS long planner: 300 seconds, complete narration, bounded scenes, precise invalid field diagnostics.');
+
+const repaired=await scenario([envelope(output({...valid,slides:[]})),envelope(output(valid))]);assert.equal(repaired.status,200);assert.equal(repaired.requests.length,2);assert(repaired.requests[1].input.includes('slides.count'));

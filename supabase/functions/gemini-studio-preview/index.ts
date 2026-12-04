@@ -58,11 +58,12 @@ Deno.serve(async (req: Request) => {
     const requestTimeout=()=>AbortSignal.timeout(Math.max(1000,Math.min(60000,110000-(Date.now()-requestStarted))));
     let parsedOutput: any;
     let recoveryAttempted=false;
+    let invalidFields=[];
     for (const model of models) {
       let response: any;
       let schemaRejected=false;
       for(let attempt=0;attempt<2;attempt++){
-      const note={type:"text",text:"أعد توليد الإجابة كاملة من المادة الأصلية ككائن JSON واحد صالح فقط. لا تتابع إجابة سابقة ولا تضف شرحاً أو markdown. اجعل الحقول البصرية موجزة مع إبقاء التعليق كاملاً وكل الحقائق والأرقام وإعدادات cinema المطلوبة."+(schemaRejected?" المخطط: "+JSON.stringify(reframe?reframeSchema:mediaReview?reviewSchema:align?alignmentSchema:fit?fitSchema:RESPONSE_SCHEMA):"")};
+      const note={type:"text",text:"أعد توليد الإجابة كاملة من المادة الأصلية ككائن JSON واحد صالح فقط. لا تتابع إجابة سابقة ولا تضف شرحاً أو markdown. اجعل الحقول البصرية موجزة مع إبقاء التعليق كاملاً وكل الحقائق والأرقام وإعدادات cinema المطلوبة."+(invalidFields.length?" أصلح الحقول التالية: "+invalidFields.join(", ")+". عدد slides بين 1 و20 فقط؛ كل مشهد يحتوي voiceover نصياً كاملاً.":"")+(schemaRejected?" المخطط: "+JSON.stringify(reframe?reframeSchema:mediaReview?reviewSchema:align?alignmentSchema:fit?fitSchema:RESPONSE_SCHEMA):"")};
       const attemptInput=attempt?(typeof input==="string"?input+"\n"+note.text:[...input,note]):input;
       response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
@@ -94,6 +95,11 @@ Deno.serve(async (req: Request) => {
           return reply({error:recoveryAttempted?"تعذر إكمال خطة Gemini بعد محاولة استرداد تلقائية واحدة؛ النص والمشروع السابق محفوظان.":"Gemini لم يُرجع خطة مكتملة قابلة للقراءة؛ النص والمشروع السابق محفوظان.",code,recoveryAttempted},502);
         }
       }
+      if(response.ok&&!transcribe&&!audioRequest&&!mediaReview&&!reframe&&!fit){
+        normalizePlannerFields(parsedOutput);
+        invalidFields=plannerFieldErrors(parsedOutput,RESPONSE_SCHEMA);
+        if(invalidFields.length&&!recoveryAttempted&&attempt===0&&Date.now()-requestStarted<65000){recoveryAttempted=true;continue;}
+      }
       break;
       }
       if (response.ok) break;
@@ -106,7 +112,7 @@ Deno.serve(async (req: Request) => {
     const output = extractText(data).replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
     if (!output) return reply({ error: "Gemini لم يُرجع محتوى. أعد المحاولة." }, 502);
     if(transcribe)return reply({text:output.slice(0,6000)});
-    try { const parsed=parsedOutput;if(reframe)return reply(validateReframeResult(parsed,body));if(!mediaReview&&!align){if(!Array.isArray(parsed.slides)||!parsed.slides.length||parsed.slides.length>20||parsed.slides.some((s:any)=>typeof s.voiceover!=="string"))return reply({error:"خطة Gemini غير مكتملة؛ النص السابق محفوظ."},422);if(!fit){normalizePlannerFields(parsed);const fields=plannerFieldErrors(parsed,RESPONSE_SCHEMA);if(fields.length)return reply({error:"حقول خطة Gemini غير صالحة؛ النص السابق محفوظ. الحقول: "+fields.slice(0,4).join("، "),code:"invalid_plan_fields",fields},422);}if(fit&&parsed.slides.length!==body.currentContent?.slides?.length)return reply({error:"تغيّر عدد مشاهد التعليق؛ النص السابق محفوظ."},422);}if(mediaReview){try{return reply(validateVerdicts(parsed,body.reviews));}catch{return reply({error:"الفحص البصري لم يرجع تقييمات المشاهد بشكل كامل؛ لم تُعتمد وسائط غير مفحوصة.",details:output.slice(0,250)},422);}}if(align){if(!parsed.complete||!Array.isArray(parsed.segments)||parsed.segments.length!==body.scenes.length)return reply({error:"alignment_incomplete"},422);let previous=-1;for(let i=0;i<parsed.segments.length;i++){const x=parsed.segments[i];if(x.scene!==i+1||typeof x.start!=="number"||x.start<0||x.start>=body.duration||x.start<=previous||typeof x.text!=="string"||!x.text.trim())return reply({error:"alignment_invalid"},422);previous=x.start;}}if(!mediaReview&&!align&&!fit){sanitizeDirection(parsed,body.currentContent||{});if(["video","reel","tiktok","story"].includes(parsed.outputType)&&parsed.slides.some((s:any)=>!s.cinema))return reply({error:"إعدادات الإخراج غير مكتملة؛ العمل السابق محفوظ. أعد الطلب."},422);}return reply(parsed); } catch { return reply({ error: "تعذر التحقق من خطة Gemini؛ النص والمشروع السابق محفوظان.", code:"plan_validation_failed" }, 502); }
+    try { const parsed=parsedOutput;if(reframe)return reply(validateReframeResult(parsed,body));if(!mediaReview&&!align){if(fit&&(!Array.isArray(parsed.slides)||!parsed.slides.length||parsed.slides.length>20||parsed.slides.some((s:any)=>typeof s?.voiceover!=="string")))return reply({error:"خطة Gemini غير مكتملة؛ النص السابق محفوظ."},422);if(!fit){normalizePlannerFields(parsed);const fields=plannerFieldErrors(parsed,RESPONSE_SCHEMA);if(fields.length)return reply({error:"حقول خطة Gemini غير صالحة؛ النص السابق محفوظ. الحقول: "+fields.slice(0,4).join("، "),code:"invalid_plan_fields",fields},422);}if(fit&&parsed.slides.length!==body.currentContent?.slides?.length)return reply({error:"تغيّر عدد مشاهد التعليق؛ النص السابق محفوظ."},422);}if(mediaReview){try{return reply(validateVerdicts(parsed,body.reviews));}catch{return reply({error:"الفحص البصري لم يرجع تقييمات المشاهد بشكل كامل؛ لم تُعتمد وسائط غير مفحوصة.",details:output.slice(0,250)},422);}}if(align){if(!parsed.complete||!Array.isArray(parsed.segments)||parsed.segments.length!==body.scenes.length)return reply({error:"alignment_incomplete"},422);let previous=-1;for(let i=0;i<parsed.segments.length;i++){const x=parsed.segments[i];if(x.scene!==i+1||typeof x.start!=="number"||x.start<0||x.start>=body.duration||x.start<=previous||typeof x.text!=="string"||!x.text.trim())return reply({error:"alignment_invalid"},422);previous=x.start;}}if(!mediaReview&&!align&&!fit){sanitizeDirection(parsed,body.currentContent||{});if(["video","reel","tiktok","story"].includes(parsed.outputType)&&parsed.slides.some((s:any)=>!s.cinema))return reply({error:"إعدادات الإخراج غير مكتملة؛ العمل السابق محفوظ. أعد الطلب."},422);}return reply(parsed); } catch { return reply({ error: "تعذر التحقق من خطة Gemini؛ النص والمشروع السابق محفوظان.", code:"plan_validation_failed" }, 502); }
   } catch (error) {
     if(error instanceof Error&&["TimeoutError","AbortError"].includes(error.name))return reply({error:"انتهت مهلة Gemini قبل اكتمال الخطة؛ النص والمشروع السابق محفوظان.",code:"generation_timeout"},504);
     return reply({ error: error instanceof Error ? error.message : String(error) }, 500);
