@@ -247,6 +247,7 @@
 
                 <div>
                     <label class="block text-xs font-bold text-gray-400 mb-2 font-cairo">الانتقال للشريحة العمودية:</label>
+                    <div id="active-scene-audio-range" class="text-xs font-cairo text-white bg-navy-card border border-navy-light rounded p-2 mb-2" aria-live="polite"></div>
                     <div id="tiktok-slide-buttons" class="flex flex-wrap gap-1.5">
                         <!-- TikTok slide buttons generated dynamically -->
                     </div>
@@ -1162,6 +1163,7 @@
             if(source==='human'&&!window.humanVoiceoverBlob)return setAIStatus('سجّل تعليقاً بشرياً أولاً.','error');
             if(source==='gemini'&&!window.aiVoiceoverBlob)return setAIStatus('ولّد تعليق Gemini أولاً.','error');
             window.activeVoiceSource=source;
+            window.StudioEditorMedia?.refresh();
             const label=document.getElementById('active-voice-source');if(label)label.innerText='المصدر: '+(source==='human'?'التسجيل البشري':'Gemini');
             setAIStatus(source==='human'?'سيُستخدم التسجيل البشري في التصدير.':'سيُستخدم صوت Gemini في التصدير.','success');
         }
@@ -1182,6 +1184,7 @@
                     const preview=document.getElementById('human-record-preview');preview.src=window.humanVoiceoverUrl;preview.classList.remove('hidden');preview.load();
                     document.getElementById('human-record-delete').disabled=false;window.activeVoiceSource='human';const label=document.getElementById('active-voice-source');if(label)label.innerText='المصدر: التسجيل البشري';
                     if(window.humanVoiceoverDuration>0){const total=document.getElementById('video-total-duration');if(total)total.value=window.humanVoiceoverDuration.toFixed(1)}
+                    window.StudioEditorMedia?.refresh();
                     if(status)status.innerText=`اكتمل التسجيل${window.humanVoiceoverDuration?` — ${window.humanVoiceoverDuration.toFixed(1)} ثانية`:''}. تم اختياره للتصدير.`;setAIStatus('تم حفظ التسجيل البشري محلياً داخل المتصفح واختياره للتصدير.','success');
                 };
                 recorder.start(250);start.disabled=true;stop.disabled=false;if(status)status.innerText='التسجيل جارٍ الآن… اضغط إيقاف عند الانتهاء.';setAIStatus('سمح المتصفح للمايك وبدأ التسجيل.','busy');
@@ -1198,7 +1201,7 @@
             window.humanVoiceRecorder=null;window.humanVoiceStream=null;window.humanVoiceoverBlob=null;window.humanVoiceoverUrl='';window.humanVoiceoverDuration=0;
             const preview=document.getElementById('human-record-preview');if(preview){preview.pause();preview.removeAttribute('src');preview.classList.add('hidden')}
             document.getElementById('human-record-delete').disabled=true;document.getElementById('human-record-start').disabled=false;document.getElementById('human-record-stop').disabled=true;document.getElementById('human-record-status').innerText='تم حذف التسجيل البشري.';
-            window.activeVoiceSource=window.aiVoiceoverBlob?'gemini':'';const label=document.getElementById('active-voice-source');if(label)label.innerText=window.aiVoiceoverBlob?'المصدر: Gemini':'لا يوجد مصدر صوت';setAIStatus('تم حذف التسجيل البشري.','success');
+            window.activeVoiceSource=window.aiVoiceoverBlob?'gemini':'';const label=document.getElementById('active-voice-source');if(label)label.innerText=window.aiVoiceoverBlob?'المصدر: Gemini':'لا يوجد مصدر صوت';window.StudioEditorMedia?.refresh();setAIStatus('تم حذف التسجيل البشري.','success');
         }
 
         function invalidateGeneratedVoiceover(){
@@ -1885,6 +1888,16 @@
             const durations=raw.map(d=>d*spokenTotal/sum);
             durations[durations.length-1]+=Math.max(0,total-spokenTotal);
             return durations;
+        }
+
+        // The editor uses the same duration calculation as the production preview.
+        function sceneAudioTiming() {
+            const slides=topics[activeTikTokTopic]?.slides||[],voice=getActiveVoiceover();
+            const audioDuration=Number(voice?.duration);
+            if(!slides.length||!voice||!Number.isFinite(audioDuration)||audioDuration<=0)return null;
+            const durations=exportSceneDurations(slides,voice,audioDuration,audioDuration,window.aiSceneDurations);
+            const aligned=(voice.source==='gemini'||slides.every(s=>s.newsroom?.version===1))&&Array.isArray(window.aiSceneDurations)&&window.aiSceneDurations.length===slides.length&&window.aiSceneDurations.every(d=>Number.isFinite(Number(d))&&Number(d)>0);
+            return {durations,method:aligned?window.aiAlignmentMethod:'estimated',approximate:!aligned||window.aiTimelineApproximate!==false};
         }
 
         function exportTimelineElapsed(audioTime,audioEnded,wallElapsed,audioEndWall,total){
