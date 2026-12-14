@@ -272,12 +272,14 @@
                 <p class="text-[10px] text-gray-500 font-tajawal">يقسّم السرد الطويل إلى لقطات أقصر، ويضبط المدة والحركة والانتقال قبل توليد الصوت.</p>
                 <div class="grid grid-cols-2 gap-2">
                     <label class="text-[10px] text-gray-400 font-cairo">صوت AI
-                        <select id="ai-tts-voice" class="mt-1 w-full bg-navy-card border border-navy-light rounded p-2 text-xs text-white"><option value="Charon">صحفي واضح</option><option value="Rasalgethi">إخباري</option><option value="Gacrux">ناضج</option><option value="Kore">حازم</option><option value="Sulafat">دافئ</option><option value="Aoede">خفيف</option></select>
+                        <select id="ai-tts-voice" class="mt-1 w-full bg-navy-card border border-navy-light rounded p-2 text-xs text-white"><option value="Charon">صحفي واضح</option><option value="Algenib">أجش عميق — رجالي</option><option value="Rasalgethi">إخباري</option><option value="Gacrux">ناضج</option><option value="Kore">حازم</option><option value="Sulafat">دافئ</option><option value="Aoede">خفيف</option></select>
                     </label>
                     <label class="text-[10px] text-gray-400 font-cairo">أسلوب القراءة
-                        <select id="ai-tts-style" class="mt-1 w-full bg-navy-card border border-navy-light rounded p-2 text-xs text-white"><option value="صحفي وثائقي هادئ وواضح، بالعربية الفصحى الطبيعية، سرعة متوسطة، بلا مبالغة درامية">وثائقي</option><option value="مذيع أخبار عربي واضح ورصين، سرعة متوسطة">إخباري</option><option value="سرد استقصائي جاد، هادئ، مع وقفات طبيعية">استقصائي</option></select>
+                        <select id="ai-tts-style" class="mt-1 w-full bg-navy-card border border-navy-light rounded p-2 text-xs text-white"><option value="صحفي وثائقي هادئ وواضح، بالعربية الفصحى الطبيعية، سرعة متوسطة، بلا مبالغة درامية">وثائقي</option><option value="مذيع أخبار عربي واضح ورصين، سرعة متوسطة">إخباري</option><option value="سرد استقصائي جاد، هادئ، مع وقفات طبيعية">استقصائي</option><option value="صوت رجالي ناضج، أجش وعميق بخامة صدرية دافئة وخشونة طبيعية خفيفة. إلقاء استقصائي عربي فصيح، رصين وواثق، بسرعة متوسطة ووقفات قصيرة ذات معنى، دون صراخ أو همس أو افتعال خشونة. حافظ على هوية المتحدث وطبقة الصوت والخامة ومستوى الطاقة والإيقاع ثابتة من أول النص إلى آخره. تعامل مع النص كجلسة تسجيل واحدة متصلة.">أجش استقصائي</option></select>
                     </label>
                 </div>
+                <button id="ai-gravelly-preview-btn" type="button" onclick="previewGravellyVoice()" class="w-full py-2 border border-brandRed/60 text-white rounded font-cairo text-xs">جرّب الصوت الأجش الاستقصائي</button>
+                <audio id="ai-gravelly-preview" controls class="hidden w-full" aria-label="معاينة الصوت الأجش"></audio>
                 <button id="ai-tts-btn" onclick="generateAIVoiceover()" class="w-full py-2.5 bg-navy border border-brandRed/60 hover:bg-brandRed text-white rounded font-cairo font-bold text-xs">مطابقة المدة وتوليد التعليق الصوتي</button>
                 <audio id="ai-tts-preview" controls controlslist="nodownload" aria-label="معاينة التعليق الصوتي فقط" class="hidden w-full"></audio>
                 <p class="text-[10px] text-gray-400 font-tajawal">المشغّل أعلاه للصوت فقط. أنشئ معاينة الفيديو، راجعها ثم نزّل النسخة نفسها بزر التنزيل المستقل.</p>
@@ -1730,6 +1732,22 @@
                 return;
             }
             texts.forEach((text,i)=>{slides[i].voiceover=text});updateTikTokInputs();
+        }
+
+        async function previewGravellyVoice(){
+            const button=document.getElementById('ai-gravelly-preview-btn'),audio=document.getElementById('ai-gravelly-preview');
+            document.getElementById('ai-tts-voice').value='Algenib';
+            document.getElementById('ai-tts-style').value="صوت رجالي ناضج، أجش وعميق بخامة صدرية دافئة وخشونة طبيعية خفيفة. إلقاء استقصائي عربي فصيح، رصين وواثق، بسرعة متوسطة ووقفات قصيرة ذات معنى، دون صراخ أو همس أو افتعال خشونة. حافظ على هوية المتحدث وطبقة الصوت والخامة ومستوى الطاقة والإيقاع ثابتة من أول النص إلى آخره. تعامل مع النص كجلسة تسجيل واحدة متصلة.";
+            if(button)button.disabled=true;
+            try{
+                setAIStatus('جاري تجهيز عينة قصيرة للصوت الأجش؛ صوت المشروع الحالي محفوظ.','busy');
+                const data=await requestNarrationTts('خلف كل قرار قصة، وخلف كل ملف أسئلة تنتظر الإجابة. هنا النقطة، نتابع الوقائع، ونسأل عمن يتحمل المسؤولية.');
+                const blob=(data.mimeType||'').toLowerCase().includes('l16')?pcm16ToWavBlob(data.audio,Number((data.mimeType||'').match(/rate=(\\d+)/)?.[1])||24000):new Blob([Uint8Array.from(atob(data.audio),x=>x.charCodeAt(0))],{type:data.mimeType||'audio/wav'});
+                const previous=audio.dataset.previewUrl;if(previous)URL.revokeObjectURL(previous);
+                audio.src=URL.createObjectURL(blob);audio.dataset.previewUrl=audio.src;audio.classList.remove('hidden');audio.load();
+                setAIStatus('العينة جاهزة للاستماع. تم اختيار الأجش للتوليد التالي؛ لم يُستبدل تسجيل المشروع الحالي.','success');
+            }catch(error){setAIStatus('تعذرت العينة؛ تسجيل المشروع محفوظ: '+(error?.message||error),'error')}
+            finally{if(button)button.disabled=false}
         }
 
         async function generateAIVoiceover(){
