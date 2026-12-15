@@ -61,6 +61,7 @@ Deno.serve(async (req: Request) => {
     let invalidFields=[];
     for (const model of models) {
       let response: any;
+      try {
       let schemaRejected=false;
       for(let attempt=0;attempt<2;attempt++){
       const note={type:"text",text:"أعد توليد الإجابة كاملة من المادة الأصلية ككائن JSON واحد صالح فقط. لا تتابع إجابة سابقة ولا تضف شرحاً أو markdown. اجعل الحقول البصرية موجزة مع إبقاء التعليق كاملاً وكل الحقائق والأرقام وإعدادات cinema المطلوبة."+(invalidFields.length?" أصلح الحقول التالية: "+invalidFields.join(", ")+". عدد slides بين 1 و20 فقط؛ كل مشهد يحتوي voiceover نصياً كاملاً.":"")+(schemaRejected?" المخطط: "+JSON.stringify(reframe?reframeSchema:mediaReview?reviewSchema:align?alignmentSchema:fit?fitSchema:RESPONSE_SCHEMA):"")};
@@ -107,6 +108,15 @@ Deno.serve(async (req: Request) => {
       const limited = response.status === 429 || /quota|rate.?limit|high demand/i.test(lastError);
       if (!limited) return reply({ error: lastError, details: raw.slice(0, 300) }, 502);
       data = {};
+      } catch (error) {
+        const timedOut=error instanceof Error&&["TimeoutError","AbortError"].includes(error.name);
+        if(timedOut&&model!==models[models.length-1]&&Date.now()-requestStarted<100000){
+          lastError="انتهت مهلة النموذج الأول؛ انتقل التخطيط إلى النموذج البديل.";
+          data={};parsedOutput=undefined;invalidFields=[];recoveryAttempted=false;
+          continue;
+        }
+        throw error;
+      }
     }
     if (!Object.keys(data).length || data?.error) return reply({ error: lastError || "جميع نماذج Gemini مشغولة حالياً.", details: raw.slice(0, 300) }, 429);
     const output = extractText(data).replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
