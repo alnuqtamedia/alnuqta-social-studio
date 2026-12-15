@@ -655,7 +655,10 @@
                 for(let attempt=0;attempt<3;attempt++){
                     const parent=window.StudioProduction?.state.abort?.signal,request=new AbortController(),cancel=()=>request.abort();
                     parent?.addEventListener('abort',cancel,{once:true});if(parent?.aborted)request.abort();
-                    const timer=setTimeout(()=>request.abort(),90000);let response,raw;
+                    const planningStarted=Date.now(),planningTimeoutMs=130000;
+                    const timer=setTimeout(()=>request.abort(),planningTimeoutMs);
+                    const progress=setInterval(()=>{if(!request.signal.aborted){const elapsed=Math.floor((Date.now()-planningStarted)/1000);setAIStatus(`جاري تخطيط المشاهد — مضى ${elapsed} ثانية. النص والعمل السابق محفوظان؛ يمكن إلغاء الطلب.`,'busy');}},10000);
+                    let response,raw;
                     try{
                         response=await fetch('https://zsqvmuqlmtnhndwuqlfy.supabase.co/functions/v1/gemini-studio-preview', {
                             method:'POST',headers:{'Content-Type':'application/json',apikey:window.STUDIO_PREVIEW_PUBLIC.anonKey,Authorization:'Bearer '+window.STUDIO_PREVIEW_PUBLIC.anonKey},signal:request.signal,
@@ -665,9 +668,9 @@
                         if(!contentType.includes('application/json'))throw new Error('خدمة Gemini أعادت استجابة غير صالحة.');
                         raw=await response.text();
                     }catch(error){
-                        if(request.signal.aborted)throw new Error(parent?.aborted?'أُلغي الأمر؛ العمل السابق محفوظ.':'تأخر تخطيط المشاهد أكثر من 90 ثانية؛ العمل السابق محفوظ.');
+                        if(request.signal.aborted)throw new Error(parent?.aborted?'أُلغي الأمر؛ العمل السابق محفوظ.':'لم يكتمل تخطيط المشاهد ضمن مهلة الانتظار؛ الأمر والعمل السابق محفوظان. أعد المحاولة من دون إعادة لصق التقرير.');
                         throw error;
-                    }finally{clearTimeout(timer);parent?.removeEventListener('abort',cancel);}
+                    }finally{clearTimeout(timer);clearInterval(progress);parent?.removeEventListener('abort',cancel);}
                     if (!raw.trim()) throw new Error('خدمة Gemini لم تُرجع بيانات. أعد المحاولة.');
                     try { result = JSON.parse(raw); }
                     catch { throw new Error('خدمة Gemini أعادت بيانات غير مكتملة. أعد المحاولة.'); }
