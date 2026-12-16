@@ -379,3 +379,23 @@ console.log('Review outage regression: bounded requests, partial success retaine
  const result=await api.mediaFor([scene],true);assert.equal(result.missing,0);assert.equal(scene.visualType,'illustrative');assert.equal(scene.voiceover,'نص محفوظ');assert(calls.some(c=>c.provider==='pexels'));assert(!calls.some(c=>String(c.provider).startsWith('commons')));assert.equal(scene.mediaItems[0].kind,'video');
 }
 console.log('Generic portrait activity follows stock search and completes without altering narration.');
+
+// A matching HTML-video duration must not let raw MediaRecorder MP4 escape to phones.
+{
+ const api=ctx.StudioProduction;let downloads=0;
+ const create=ctx.document.createElement;
+ ctx.document.createElement=()=>({click(){downloads++;}});
+ ctx.StudioEditorMedia={enabled:true};
+ ctx.socialVideo={url:'blob:raw-mp4',name:'raw.mp4'};
+ api.state.previewPassed=true;api.state.previewSignature=api.projectSignature();api.state.mobileExportReady=false;
+ api.downloadReviewed();assert.equal(downloads,0);assert.equal(api.state.previewPassed,false);
+ ctx.socialVideo={url:'blob:normalized-mp4',name:'final.mp4'};
+ api.state.previewPassed=true;api.state.previewSignature=api.projectSignature();api.state.mobileExportReady=true;
+ api.downloadReviewed();assert.equal(downloads,1);
+ api.invalidatePreview?.();
+ ctx.document.createElement=create;
+ const source=fs.readFileSync('public/studio-production.js','utf8');
+ assert(source.includes('needsFinalization=targetPassed;'));
+ assert(!source.includes("needsFinalization=targetPassed&&(!syncPassed||ext==='webm')"));
+ console.log('Mobile export regression: raw MP4 download blocked; normalized current project downloads.');
+}
