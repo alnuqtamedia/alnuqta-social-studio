@@ -1764,10 +1764,10 @@
                     texts=slides.map(s=>String(s.voiceover||'').trim());const text=texts.filter(Boolean).join('\n\n');setAIStatus(pass?'الصوت أطول من المطلوب؛ يجري اختصاره حسب المدة المقاسة وإعادة توليده…':'جاري توليد تعليق صوتي واحد متصل…','busy');
                     const data=await requestNarrationTts(text);blob=(data.mimeType||'').toLowerCase().includes('l16')?pcm16ToWavBlob(data.audio,24000):new Blob([Uint8Array.from(atob(data.audio),x=>x.charCodeAt(0))],{type:data.mimeType||'audio/wav'});
                     const context=new (window.AudioContext||window.webkitAudioContext)();try{duration=(await context.decodeAudioData(await blob.arrayBuffer())).duration}finally{await context.close()}
-                    if(syncMode!=='fit-audio'||duration<=target||pass===2)break;if(!await fitNarrationToDuration(slides,target,Math.min(.95,target/duration*.92)))break;
+                    if(document.getElementById('ai-tts-voice')?.value==='heygen:fouad'||syncMode!=='fit-audio'||duration<=target||pass===2)break;if(!await fitNarrationToDuration(slides,target,Math.min(.95,target/duration*.92)))break;
                 }
                 if(window.aiVoiceoverUrl)URL.revokeObjectURL(window.aiVoiceoverUrl);(window.aiSceneVoiceovers||[]).forEach(x=>{if(x?.url)URL.revokeObjectURL(x.url)});window.aiSceneVoiceovers=[];window.aiVoiceoverBlob=blob;window.aiVoiceoverUrl=URL.createObjectURL(blob);window.aiVoiceoverDuration=duration;
-                window.activeVoiceSource='gemini';const sourceLabel=document.getElementById('active-voice-source');if(sourceLabel)sourceLabel.innerText='المصدر: Gemini';
+                window.activeVoiceSource='gemini';const sourceLabel=document.getElementById('active-voice-source');if(sourceLabel)sourceLabel.innerText=document.getElementById('ai-tts-voice')?.value==='heygen:fouad'?'المصدر: فؤاد — HeyGen':'المصدر: Gemini';
                 const audio=document.getElementById('ai-tts-preview');audio.src=window.aiVoiceoverUrl;audio.classList.remove('hidden');audio.load();setAIStatus('تم توليد الصوت. جاري مطابقة الوقفات مع انتقالات المشاهد…','busy');
                 window.aiSceneDurations=await detectNarrationSceneDurations(blob,texts,duration);window.aiTimelineApproximate=true;
                 window.aiSceneDurations.forEach((value,index)=>{if(slides[index])slides[index].duration=Number(value.toFixed(2))});if(syncMode==='extend-visuals')document.getElementById('video-total-duration').value=duration.toFixed(1);
@@ -2473,6 +2473,7 @@ function newsDownload(){
 }
 </script>
 <script src="public/preview-config.js"></script>
+<script src="public/fouad-voice.js?v=20261226-fouad-r1"></script>
 <script src="public/production-core.js?v=20261203-multi-media-r1"></script>
 <script src="public/design-pack.js?v=20261024-media-r17"></script>
 <script src="public/motion-graphics.js?v=20261112-semantic-icons-r1"></script>
@@ -2492,6 +2493,7 @@ function newsDownload(){
 <script src="public/newsroom.js?v=20261106-presenter-r2"></script>
 </body>
 </html>
+
 
 
 
