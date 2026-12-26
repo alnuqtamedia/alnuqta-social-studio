@@ -365,20 +365,20 @@ async function mediaFor(slides,video,recoveryRound=0,recovery={}){
  state.mediaElapsedMs=Date.now()-started;updateTikTokInputs();renderCanvas();productionReport();status(`مشاهد بفيديو: ${clips}، بصور: ${photos}، تحتاج وسائط: ${missing}.`+(candidates.length?' افتح مكتبة المواد لمراجعة المرشحات وحفظها مرة واحدة.':''),missing?'info':'success');return {clips,photos,missing};
 }
 async function decodedTts(text,targetSeconds=0){
- const voice=$('ai-tts-voice')?.value||'Charon',style=narrationStyle(),key=targetSeconds+'|'+voice+'|'+style+'|'+text;
+ const voice=$('ai-tts-voice')?.value||'Charon',style=narrationStyle(),pronunciation=window.StudioSpeech?.signature()||'',key=targetSeconds+'|'+voice+'|'+style+'|'+pronunciation+'|'+text;
  if(state.audioCache.has(key))return state.audioCache.get(key);check();
- const chunks=C.narrationChunks(text),ctx=new AudioContext();
+ const chunks=voice==='heygen:fouad'?[text]:C.narrationChunks(text,220),ctx=new AudioContext();
  try{
   const parts=[];
   // Long documents use short, ordered requests to avoid provider timeouts.
   // Commit only after every chunk is decoded. Completed chunks survive retries on this page.
   for(let i=0;i<chunks.length;i++){
-   check();const chunkKey='tts-part|'+voice+'|'+style+'|'+chunks[i];let part=state.audioCache.get(chunkKey);
+   check();const chunkKey='tts-part|'+voice+'|'+style+'|'+pronunciation+'|'+chunks[i];let part=state.audioCache.get(chunkKey);
    if(!part){status('توليد التعليق بنفس الصوت — الجزء '+(i+1)+'/'+chunks.length+'…');
     const hint=chunks.length===1&&targetSeconds?' اقرأ النص كاملاً بإيقاع طبيعي في مدة تقارب '+targetSeconds+' ثانية دون تكرار أو حذف كلمات أو سكتات طويلة، ولا تقرأ تعليمات الأداء.':' اقرأ هذه الفقرة كاملة بنفس الصوت والإيقاع الوثائقي الطبيعي، دون إضافة مقدمة أو خاتمة، ودون تكرار أو حذف أو اختصار.';
     const d=await requestNarrationTts(chunks[i],hint);check();
     const blob=(d.mimeType||'').toLowerCase().includes('l16')?pcm16ToWavBlob(d.audio,24000):new Blob([Uint8Array.from(atob(d.audio),x=>x.charCodeAt(0))],{type:d.mimeType||'audio/wav'});
-    part={blob,buffer:await ctx.decodeAudioData(await blob.arrayBuffer())};if(!(part.buffer.duration>0))throw Error('جزء صوتي فارغ؛ الأجزاء المكتملة محفوظة.');state.audioCache.set(chunkKey,part);
+    part={blob,buffer:await ctx.decodeAudioData(await blob.arrayBuffer())};if(!(part.buffer.duration>0))throw Error('جزء صوتي فارغ؛ الأجزاء المكتملة محفوظة.');if(C.words(chunks[i])>40&&part.buffer.duration<C.words(chunks[i])/5)throw Error('التسجيل أقصر بصورة غير طبيعية من النص؛ لم يُعتمد صوت قد يكون ناقصاً. النص والأجزاء السابقة محفوظة.');state.audioCache.set(chunkKey,part);
    }
    parts.push(part);
   }
@@ -412,7 +412,7 @@ function withMusicalEnding(entry,seconds){
 }
 async function narration(slides,target){
  if(!slides.length)throw Error('لا توجد مشاهد للتعليق.');if(slides.some(s=>!String(s.voiceover||'').trim()))throw Error('تعليق أحد المشاهد فارغ؛ أكمله قبل تجهيز الصوت.');
- invalidatePreview();const staged=JSON.parse(JSON.stringify(slides)),fit=$('video-sync-mode')?.value==='fit-audio';staged.forEach(s=>delete s.narrationSeconds);let shortened=false,fitNote='';
+ invalidatePreview();const staged=JSON.parse(JSON.stringify(slides)),preserve=window.StudioSpeech?.preserveText()===true,fit=$('video-sync-mode')?.value==='fit-audio'&&!preserve;if(preserve&&$('video-sync-mode'))$('video-sync-mode').value='extend-visuals';staged.forEach(s=>delete s.narrationSeconds);let shortened=false,fitNote='';
  const initialWords=staged.reduce((n,s)=>n+C.words(s.voiceover),0);if(fit&&initialWords>Math.ceil(target*2.25)){status('محاولة تقريب النص للمدة قبل قياس الصوت…');try{shortened=await fitScript(staged,target,target*2.0/initialWords);}catch(e){check();fitNote='لم يُعتمد الضبط المبدئي؛ يجري قياس قراءة النص الأصلي كاملاً.';}}
  let texts=staged.map(s=>String(s.voiceover).trim());status('توليد التعليق كاملاً بقراءة واحدة وصوت واحد…');let entry=await decodedTts(texts.join('\n\n'),fit?target:0);check();
  const tolerance=Math.max(1,target*.03);if(Math.abs(entry.buffer.duration-target)<=tolerance)fitNote='';
@@ -429,8 +429,8 @@ async function narration(slides,target){
  check();if(sceneDurations.length!==slides.length||sceneDurations.some(d=>!Number.isFinite(d)||d<=0)||Math.abs(sceneDurations.reduce((a,b)=>a+b,0)-duration)>.05)throw Error('تعذر توزيع المشاهد؛ الصوت والنص السابقان محفوظان.');
  const outro=boundedOutroSeconds(duration,target,fit&&Boolean(topics[activeTikTokTopic]?.productionContract));
  if(outro){const last=staged.length-1;staged[last].narrationSeconds=sceneDurations[last];const speechSeconds=duration;entry=withMusicalEnding(entry,outro);duration=entry.buffer.duration;sceneDurations[last]+=duration-speechSeconds;fitNote='خاتمة موسيقية '+(duration-speechSeconds).toFixed(2)+' ثانية فوق آخر لقطة؛ التعليق محفوظ دون تغيير سرعته.';}
- invalidateGeneratedVoiceover();window.aiVoiceoverBlob=entry.blob;window.aiVoiceoverUrl=URL.createObjectURL(entry.blob);window.aiVoiceoverDuration=duration;window.aiSceneDurations=sceneDurations;window.aiTimelineApproximate=true;window.aiAlignmentMethod=method;window.aiNarrationText=texts.join('\n\n');window.aiScriptFitNote=fitNote;
- staged.forEach((s,i)=>{slides[i].voiceover=s.voiceover;slides[i].duration=sceneDurations[i];if(s.narrationSeconds)slides[i].narrationSeconds=s.narrationSeconds;else delete slides[i].narrationSeconds;});$('ai-tts-preview').src=window.aiVoiceoverUrl;$('ai-tts-preview').classList.remove('hidden');window.activeVoiceSource='gemini';$('active-voice-source').textContent='المصدر: Gemini — تعليق متصل بصوت واحد';updateTikTokInputs();timingControls();productionReport();status(`الصوت ${duration.toFixed(1)} ثانية؛ المطلوب ${target}. ${shortened?'ضُبط السرد مع حفظ المصدر والأرقام. ':''}${fitNote?(fitNote.startsWith('خاتمة موسيقية')?'أضيفت خاتمة موسيقية قصيرة. ':'تعذر اعتماد ضبط إضافي للسرد. '):''}التوقيت ${method==='gemini-audio'?'من تحليل الصوت':'تقديري بحسب الوقفات'}؛ راجع المعاينة.`, 'success');
+ invalidateGeneratedVoiceover();window.aiVoiceoverBlob=entry.blob;window.aiVoiceoverUrl=URL.createObjectURL(entry.blob);window.aiVoiceoverDuration=duration;window.aiSceneDurations=sceneDurations;window.aiTimelineApproximate=true;window.aiAlignmentMethod=method;window.aiNarrationText=texts.join('\n\n');window.aiScriptFitNote=fitNote;window.aiSpeechSignature=JSON.stringify([$('ai-tts-voice')?.value,narrationStyle(),window.StudioSpeech?.signature()||'']);
+ staged.forEach((s,i)=>{slides[i].voiceover=s.voiceover;slides[i].duration=sceneDurations[i];if(s.narrationSeconds)slides[i].narrationSeconds=s.narrationSeconds;else delete slides[i].narrationSeconds;});$('ai-tts-preview').src=window.aiVoiceoverUrl;$('ai-tts-preview').classList.remove('hidden');window.activeVoiceSource='gemini';$('active-voice-source').textContent=$('ai-tts-voice')?.value==='heygen:fouad'?'المصدر: فؤاد — HeyGen':'المصدر: Gemini — تعليق بصوت واحد';updateTikTokInputs();timingControls();productionReport();status(`الصوت ${duration.toFixed(1)} ثانية؛ المطلوب ${target}. ${shortened?'ضُبط السرد مع حفظ المصدر والأرقام. ':''}${fitNote?(fitNote.startsWith('خاتمة موسيقية')?'أضيفت خاتمة موسيقية قصيرة. ':'تعذر اعتماد ضبط إضافي للسرد. '):''}التوقيت ${method==='gemini-audio'?'من تحليل الصوت':'تقديري بحسب الوقفات'}؛ راجع المعاينة.`, 'success');
 }
 
 async function busy(fn){if(state.busy)return;state.busy=true;state.abort=new AbortController();$('production-cancel').disabled=false;try{await fn();}catch(e){await saveCheckpoint('interrupted');status(e.message||String(e),'error');productionReport({error:e.message||String(e)});}finally{state.busy=false;state.abort=null;state.replaceFromSource=false;$('production-cancel').disabled=true;}}
@@ -453,6 +453,7 @@ async function ensureVideoScenes(){
  return true;
 }
 async function produce(){
+ window.StudioFouad?.assertReady();
  await ensureVideoScenes();
  invalidatePreview();const slides=topics[activeTikTokTopic]?.slides||[];if(!slides.length)throw Error('لا توجد مشاهد.');
  // Establish the real visual base before spending TTS quota or fitting narration repeatedly.
@@ -460,7 +461,7 @@ async function produce(){
  if(media.missing){status('المشاهد محفوظة؛ '+media.missing+' مشاهد ناقصة ستظهر كمساحات قابلة للاستبدال في المعاينة.','info');if(!window.StudioEditorMedia?.enabled)return;}
  const baseline=reportBaselineError(slides);if(baseline)return status(baseline,'info');
  if(getActiveVoiceover()?.source==='human')status('التسجيل البشري محفوظ؛ سيُفحص طوله عند التصدير.','info');
- else if(!(getActiveVoiceover()&&window.aiNarrationText===slides.map(s=>String(s.voiceover||'').trim()).join('\n\n')&&Math.abs(Number(getActiveVoiceover().duration)-requestedVideoSeconds())<=Math.max(1,requestedVideoSeconds()*.03)))await narration(slides,requestedVideoSeconds());
+ else if(!(getActiveVoiceover()&&window.aiSpeechSignature===JSON.stringify([$('ai-tts-voice')?.value,narrationStyle(),window.StudioSpeech?.signature()||''])&&window.aiNarrationText===slides.map(s=>String(s.voiceover||'').trim()).join('\n\n')&&($('video-sync-mode')?.value!=='fit-audio'||Math.abs(Number(getActiveVoiceover().duration)-requestedVideoSeconds())<=Math.max(1,requestedVideoSeconds()*.03))))await narration(slides,requestedVideoSeconds());
  await saveCheckpoint('voice');productionReport();if($('video-sync-mode')?.value==='fit-audio'&&Math.abs(Number(getActiveVoiceover()?.duration||0)-requestedVideoSeconds())>Math.max(1,requestedVideoSeconds()*.03))return status('الوسائط والصوت محفوظة؛ مدة التعليق لا تطابق المدة المطلوبة. راجع تقرير المدة قبل التصدير.','info');status(`تجهيز الإنتاج مكتمل؛ صوت ${Number(getActiveVoiceover()?.duration||0).toFixed(1)} ثانية من مدة ${requestedVideoSeconds()} ثانية. راجع الوسائط والصوت ثم صدّر الفيديو.`,'success');
 }
 

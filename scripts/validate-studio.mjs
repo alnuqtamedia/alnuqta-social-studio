@@ -52,7 +52,7 @@ for (const [pattern, label] of forbiddenBrowserPatterns) if (pattern.test(html))
 for (const obsolete of ['wrangler.json', 'netlify', 'src/cloudflare-worker.js']) {
   if (fs.existsSync(path.join(root, obsolete))) throw new Error(`Obsolete deployment path still exists: ${obsolete}`);
 }
-if(fs.existsSync(path.join(root,'api'))&&fs.readdirSync(path.join(root,'api')).sort().join(',')!=='presenter.mjs')throw new Error('Unexpected server API files');
+if(fs.existsSync(path.join(root,'api'))&&fs.readdirSync(path.join(root,'api')).sort().join(',')!=='fouad-tts.mjs,presenter.mjs')throw new Error('Unexpected server API files');
 if(fs.existsSync(path.join(root,'netlify.toml'))){
   const config=fs.readFileSync(path.join(root,'netlify.toml'),'utf8');
   if(!/command\s*=\s*"npm run build"/.test(config)||!/publish\s*=\s*"dist"/.test(config)||/\[functions\]|GEMINI_API_KEY|command\s*=\s*"\."/.test(config))throw new Error('Netlify must build and publish only the static dist bundle without legacy API functions.');
